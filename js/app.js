@@ -8,6 +8,8 @@
     dashboardReports: [],
     adminReports: [],
     users: [],
+    adminLoaded: false,
+    lastAdminFetch: 0,
     reportFoto: { base64: '', ext: 'jpg' },
     updFoto: { base64: '', ext: 'jpg' },
     chartBidang: null,
@@ -43,15 +45,32 @@
 
   function showLoading(text = 'Memuat data...') {
     const ov = document.getElementById('loadingOverlay');
-    document.getElementById('loadingText').textContent = text;
-    ov.classList.remove('hidden');
-    ov.classList.add('flex');
+    const txt = document.getElementById('loadingText');
+    if (txt) txt.textContent = text;
+    if (ov) {
+      ov.classList.remove('hidden');
+      ov.classList.add('flex');
+    }
   }
 
   function hideLoading() {
     const ov = document.getElementById('loadingOverlay');
-    ov.classList.add('hidden');
-    ov.classList.remove('flex');
+    if (ov) {
+      ov.classList.add('hidden');
+      ov.classList.remove('flex');
+    }
+  }
+
+  function showToast(icon, title) {
+    Swal.fire({
+      toast: true,
+      position: 'top-end',
+      icon,
+      title,
+      showConfirmButton: false,
+      timer: 1800,
+      timerProgressBar: true
+    });
   }
 
   function normalizeWaPhone(raw) {
@@ -84,8 +103,60 @@
     return ['Super_Admin', 'Trantibumlinmas', 'Penegakan_PHD', 'Gulkarmat'].includes(role);
   }
 
+  // Hanya tampilkan Daftar Laporan Terbaru untuk user login dengan role selain "Masyarakat"
+  function canViewLatestReports(u) {
+    if (!u || !u.role) return false;
+    const role = String(u.role).trim().toLowerCase();
+    return role !== '' && role !== 'masyarakat' && role !== 'publik' && role !== 'public';
+  }
+
+  function toggleLatestReportsVisibility() {
+    const allowed = canViewLatestReports(state.user);
+    const titleEl = document.getElementById('lblDaftarLaporanTitle');
+    const listEl = document.getElementById('dashboardReportList');
+    const viewBeranda = document.getElementById('view-beranda');
+    const statTotal = document.getElementById('statTotal');
+    const chartEl = document.getElementById('chartBidang');
+    const mapEl = document.getElementById('mapDashboard');
+
+    let wrapper = null;
+    if (titleEl && listEl) {
+      let node = titleEl.parentElement;
+      while (node && node !== viewBeranda && node !== document.body) {
+        if (node.contains(listEl)) {
+          // Pastikan tidak ikut menyembunyikan statistik, grafik, atau peta
+          if (
+            (statTotal && node.contains(statTotal)) ||
+            (chartEl && node.contains(chartEl)) ||
+            (mapEl && node.contains(mapEl))
+          ) {
+            break;
+          }
+          wrapper = node;
+          break;
+        }
+        node = node.parentElement;
+      }
+    }
+
+    if (wrapper) {
+      wrapper.classList.toggle('hidden', !allowed);
+    } else {
+      if (titleEl) titleEl.classList.toggle('hidden', !allowed);
+      if (listEl) listEl.classList.toggle('hidden', !allowed);
+      ['filterBidang', 'filterStatus', 'filterSearch'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.classList.toggle('hidden', !allowed);
+      });
+    }
+
+    if (!allowed && listEl) {
+      listEl.innerHTML = '';
+    }
+  }
+
   // Kompres gambar sebelum dikirim ke Google Apps Script
-  function compressImage(file, maxWidth = 1280, quality = 0.72) {
+  function compressImage(file, maxWidth = 1024, quality = 0.68) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = (e) => {
@@ -145,7 +216,7 @@
     if (u) {
       statusBar.classList.remove('hidden');
       document.getElementById('lblUserName').textContent = u.nama;
-      document.getElementById('lblUserRole').textContent = u.role.replace(/_/g, ' ');
+      document.getElementById('lblUserRole').textContent = String(u.role || '').replace(/_/g, ' ');
       document.getElementById('btnNavAkunDesktop').classList.add('hidden');
       document.getElementById('btnLogoutDesktop').classList.remove('hidden');
       document.getElementById('btnNavAkunMobile').innerHTML = '<i class="fa-solid fa-right-from-bracket text-base"></i><span>Keluar</span>';
@@ -170,9 +241,11 @@
     document.getElementById('btnAdminTabUsers').classList.toggle('hidden', !isSuper);
     document.getElementById('btnAdminTabKontak').classList.toggle('hidden', !isSuper);
 
-    document.getElementById('lblDaftarLaporanTitle').innerHTML = (u && u.role === 'Masyarakat')
-      ? '<i class="fa-solid fa-list-check text-[#0f4c25] mr-1.5"></i> Riwayat Laporan Saya'
-      : '<i class="fa-solid fa-list-check text-[#0f4c25] mr-1.5"></i> Daftar Laporan Terbaru';
+    const titleEl = document.getElementById('lblDaftarLaporanTitle');
+    if (titleEl && canViewLatestReports(u)) {
+      titleEl.innerHTML = '<i class="fa-solid fa-list-check text-[#0f4c25] mr-1.5"></i> Daftar Laporan Terbaru';
+    }
+    toggleLatestReportsVisibility();
   }
 
   function switchView(viewName) {
@@ -215,46 +288,66 @@
     if (!confirmRes.isConfirmed) return;
 
     state.user = null;
+    state.adminReports = [];
+    state.users = [];
+    state.dashboardReports = [];
+    state.adminLoaded = false;
+    state.lastAdminFetch = 0;
     safeStorage.remove(CFG.STORAGE_KEY);
     syncAuthUi();
     switchView('beranda');
-    refreshDashboard();
+    showToast('info', 'Anda telah keluar.');
+    refreshDashboard(true);
   }
 
   // ==================== BOOTSTRAP & DASHBOARD ====================
   async function loadInitialData() {
     showLoading('Menghubungkan ke server...');
+    let boot = null;
+    let errMsg = '';
     try {
       const role = state.user ? state.user.role : 'PUBLIC';
       const userId = state.user ? state.user.userId : '';
-      const boot = await API.getBootstrapPublic(role, userId);
-
-      state.categories = Array.isArray(boot.categories) ? boot.categories : [];
-      state.contacts = Array.isArray(boot.contacts) ? boot.contacts : [];
-      renderContacts();
-      populateJenisAduanDropdown();
-      if (boot.dashboard) {
-        applyDashboardData(boot.dashboard);
-      }
+      boot = await API.getBootstrapPublic(role, userId);
     } catch (err) {
-      Swal.fire('Koneksi Bermasalah', err.message, 'error');
+      errMsg = err.message;
     } finally {
       hideLoading();
+    }
+
+    if (errMsg) {
+      Swal.fire('Koneksi Bermasalah', errMsg, 'error');
+      return;
+    }
+
+    state.categories = Array.isArray(boot.categories) ? boot.categories : [];
+    state.contacts = Array.isArray(boot.contacts) ? boot.contacts : [];
+    renderContacts();
+    populateJenisAduanDropdown();
+    if (boot.dashboard) {
+      applyDashboardData(boot.dashboard);
     }
   }
 
-  async function refreshDashboard() {
-    showLoading('Memperbarui laporan...');
+  async function refreshDashboard(silent = false) {
+    if (!silent) showLoading('Memperbarui laporan...');
+    let data = null;
+    let errMsg = '';
     try {
       const role = state.user ? state.user.role : 'PUBLIC';
       const userId = state.user ? state.user.userId : '';
-      const data = await API.getPublicDashboardData(role, userId);
-      applyDashboardData(data);
+      data = await API.getPublicDashboardData(role, userId);
     } catch (err) {
-      Swal.fire('Gagal Memuat', err.message, 'error');
+      errMsg = err.message;
     } finally {
-      hideLoading();
+      if (!silent) hideLoading();
     }
+
+    if (errMsg) {
+      if (!silent) Swal.fire('Gagal Memuat', errMsg, 'error');
+      return;
+    }
+    if (data) applyDashboardData(data);
   }
 
   function applyDashboardData(data) {
@@ -319,11 +412,12 @@
     const bounds = [];
     reports.forEach((r) => {
       if (isNaN(r.lat) || isNaN(r.lng)) return;
+      const st = String(r.status || '').toLowerCase();
       const color = r.isEmergency
         ? '#dc2626'
-        : r.status.toLowerCase() === 'selesai'
+        : st === 'selesai'
           ? '#16a34a'
-          : r.status.toLowerCase() === 'proses'
+          : st === 'proses'
             ? '#2563eb'
             : '#d97706';
 
@@ -354,13 +448,16 @@
   }
 
   function renderDashboardList() {
+    toggleLatestReportsVisibility();
+    if (!canViewLatestReports(state.user)) return;
+
     const bidang = document.getElementById('filterBidang').value;
     const status = document.getElementById('filterStatus').value;
     const q = document.getElementById('filterSearch').value.trim().toLowerCase();
 
     const filtered = state.dashboardReports.filter((r) => {
       if (bidang !== 'ALL' && r.kategoriBidang !== bidang) return false;
-      if (status !== 'ALL' && r.status.toLowerCase() !== status.toLowerCase()) return false;
+      if (status !== 'ALL' && String(r.status || '').toLowerCase() !== status.toLowerCase()) return false;
       if (q) {
         const hay = `${r.reportId} ${r.jenisLaporan} ${r.lokasiAlamat} ${r.deskripsi} ${r.namaPelapor}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -425,7 +522,7 @@
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs bg-slate-50 p-3 rounded-xl border border-slate-200">
         <div><span class="text-slate-500">Tanggal:</span><br><strong>${esc(report.tanggal)}</strong></div>
-        <div><span class="text-slate-500">Bidang:</span><br><strong>${esc(report.kategoriBidang.replace(/_/g, ' '))}</strong></div>
+        <div><span class="text-slate-500">Bidang:</span><br><strong>${esc(String(report.kategoriBidang || '').replace(/_/g, ' '))}</strong></div>
         <div><span class="text-slate-500">Pelapor:</span><br><strong>${esc(report.namaPelapor || '-')}</strong></div>
         ${report.noHp ? `<div><span class="text-slate-500">No. HP / WA:</span><br><strong>${esc(report.noHp)}</strong></div>` : ''}
       </div>
@@ -527,11 +624,11 @@
         state.mapPicker.setView([lat, lng], 16);
         state.mapPickerMarker.setLatLng([lat, lng]);
       },
-      (err) => {
+      () => {
         hideLoading();
         Swal.fire('GPS Gagal', 'Aktifkan izin lokasi di browser Anda atau pilih titik langsung di peta.', 'warning');
       },
-      { enableHighAccuracy: true, timeout: 10000 }
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 15000 }
     );
   }
 
@@ -570,32 +667,45 @@
       fileExt: state.reportFoto.ext
     };
 
+    let res = null;
+    let errMsg = '';
     showLoading('Mengirim laporan...');
     try {
-      const res = await API.submitReport(payload);
-      if (res && res.success) {
-        await Swal.fire({
-          icon: 'success',
-          title: 'Laporan Terkirim!',
-          html: `ID Tiket Anda: <b>${esc(res.reportId)}</b><br><span class="text-sm">${esc(res.message)}</span>`
-        });
-        document.getElementById('formReport').reset();
-        state.reportFoto = { base64: '', ext: 'jpg' };
-        document.getElementById('fotoPreviewWrap').classList.add('hidden');
-        toggleEmergencyStyle(false);
-        if (state.user) {
-          document.getElementById('inpNamaPelapor').value = state.user.nama || '';
-          if (state.user.noHp) document.getElementById('inpNoHp').value = state.user.noHp;
-        }
-        switchView('beranda');
-        refreshDashboard();
-      } else {
-        Swal.fire('Gagal', (res && res.message) || 'Laporan gagal dikirim.', 'error');
-      }
+      res = await API.submitReport(payload);
     } catch (err) {
-      Swal.fire('Error', err.message, 'error');
+      errMsg = err.message;
     } finally {
+      // Langsung tutup animasi loading sebelum popup / refresh
       hideLoading();
+    }
+
+    if (errMsg) {
+      Swal.fire('Error', errMsg, 'error');
+      return;
+    }
+
+    if (res && res.success) {
+      document.getElementById('formReport').reset();
+      state.reportFoto = { base64: '', ext: 'jpg' };
+      document.getElementById('fotoPreviewWrap').classList.add('hidden');
+      toggleEmergencyStyle(false);
+      if (state.user) {
+        document.getElementById('inpNamaPelapor').value = state.user.nama || '';
+        if (state.user.noHp) document.getElementById('inpNoHp').value = state.user.noHp;
+      }
+
+      switchView('beranda');
+      // Segarkan dashboard diam-diam di latar belakang
+      refreshDashboard(true);
+      if (state.adminLoaded) syncAdminResource('reports');
+
+      Swal.fire({
+        icon: 'success',
+        title: 'Laporan Terkirim!',
+        html: `ID Tiket Anda: <b>${esc(res.reportId)}</b><br><span class="text-sm">${esc(res.message)}</span>`
+      });
+    } else {
+      Swal.fire('Gagal', (res && res.message) || 'Laporan gagal dikirim.', 'error');
     }
   }
 
@@ -656,86 +766,158 @@
   // ==================== AUTH ====================
   async function handleLogin(e) {
     e.preventDefault();
+    const email = document.getElementById('loginEmail').value.trim();
+    const password = document.getElementById('loginPassword').value;
+
+    let res = null;
+    let errMsg = '';
     showLoading('Memverifikasi akun...');
     try {
-      const email = document.getElementById('loginEmail').value.trim();
-      const password = document.getElementById('loginPassword').value;
-      const res = await API.loginUser(email, password);
-      if (res && res.success) {
-        state.user = res.user;
-        safeStorage.set(CFG.STORAGE_KEY, JSON.stringify(res.user));
-        syncAuthUi();
-        document.getElementById('formLogin').reset();
-        await Swal.fire({ icon: 'success', title: `Selamat datang, ${res.user.nama}!`, timer: 1400, showConfirmButton: false });
-        if (isAdminRole(res.user.role)) {
-          switchView('admin');
-        } else {
-          switchView('beranda');
-          refreshDashboard();
-        }
-      } else {
-        Swal.fire('Login Gagal', (res && res.message) || 'Email atau password salah.', 'error');
-      }
+      res = await API.loginUser(email, password);
     } catch (err) {
-      Swal.fire('Error', err.message, 'error');
+      errMsg = err.message;
     } finally {
       hideLoading();
+    }
+
+    if (errMsg) {
+      Swal.fire('Error', errMsg, 'error');
+      return;
+    }
+
+    if (res && res.success) {
+      state.user = res.user;
+      state.adminLoaded = false;
+      state.lastAdminFetch = 0;
+      safeStorage.set(CFG.STORAGE_KEY, JSON.stringify(res.user));
+      syncAuthUi();
+      document.getElementById('formLogin').reset();
+      showToast('success', `Selamat datang, ${res.user.nama}!`);
+
+      if (isAdminRole(res.user.role)) {
+        switchView('admin');
+        refreshDashboard(true);
+      } else {
+        switchView('beranda');
+        refreshDashboard(true);
+      }
+    } else {
+      Swal.fire('Login Gagal', (res && res.message) || 'Email atau password salah.', 'error');
     }
   }
 
   async function handleRegister(e) {
     e.preventDefault();
+    let res = null;
+    let errMsg = '';
     showLoading('Mendaftarkan akun...');
     try {
-      const res = await API.registerUser({
+      res = await API.registerUser({
         nama: document.getElementById('regNama').value.trim(),
         email: document.getElementById('regEmail').value.trim(),
         noHp: document.getElementById('regNoHp').value.trim(),
         nik: document.getElementById('regNik').value.trim(),
         password: document.getElementById('regPassword').value
       });
-      if (res && res.success) {
-        Swal.fire('Berhasil', res.message, 'success');
-        document.getElementById('formRegister').reset();
-        document.getElementById('tabAuthLogin').click();
-      } else {
-        Swal.fire('Gagal', (res && res.message) || 'Registrasi gagal.', 'error');
-      }
     } catch (err) {
-      Swal.fire('Error', err.message, 'error');
+      errMsg = err.message;
     } finally {
       hideLoading();
+    }
+
+    if (errMsg) {
+      Swal.fire('Error', errMsg, 'error');
+      return;
+    }
+
+    if (res && res.success) {
+      Swal.fire('Berhasil', res.message, 'success');
+      document.getElementById('formRegister').reset();
+      document.getElementById('tabAuthLogin').click();
+    } else {
+      Swal.fire('Gagal', (res && res.message) || 'Registrasi gagal.', 'error');
     }
   }
 
   // ==================== ADMIN PANEL ====================
-  async function loadAdminData() {
+  async function loadAdminData(options = {}) {
     if (!state.user) return;
-    document.getElementById('lblAdminScope').textContent = `Akses Role: ${state.user.role.replace(/_/g, ' ')}`;
-    showLoading('Memuat data panel admin...');
+    const { force = false, silent = false } = options;
+    document.getElementById('lblAdminScope').textContent = `Akses Role: ${String(state.user.role || '').replace(/_/g, ' ')}`;
+
+    // Hindari fetch berulang jika baru saja dimuat (< 15 detik) dan bukan refresh manual
+    if (!force && state.adminLoaded && Date.now() - state.lastAdminFetch < 15000) {
+      return;
+    }
+
+    const useSilent = silent || (!force && state.adminLoaded);
+    if (!useSilent) {
+      showLoading('Memuat data panel admin...');
+    }
+
+    let results = null;
+    let errMsg = '';
+    const isSuper = state.user.role === 'Super_Admin';
     try {
       const tasks = [API.getAdminReports(state.user.role)];
-      if (state.user.role === 'Super_Admin') {
+      if (isSuper) {
         tasks.push(API.getCategoryData(), API.getUsersList(), API.getContactsData());
       }
-      const results = await Promise.all(tasks);
-      state.adminReports = Array.isArray(results[0]) ? results[0] : [];
-      renderAdminReports();
+      results = await Promise.all(tasks);
+    } catch (err) {
+      errMsg = err.message;
+    } finally {
+      if (!useSilent) hideLoading();
+    }
 
-      if (state.user.role === 'Super_Admin') {
-        state.categories = Array.isArray(results[1]) ? results[1] : [];
-        state.users = Array.isArray(results[2]) ? results[2] : [];
-        state.contacts = Array.isArray(results[3]) ? results[3] : [];
+    if (errMsg) {
+      if (!useSilent) Swal.fire('Gagal Memuat Admin', errMsg, 'error');
+      return;
+    }
+
+    state.adminReports = Array.isArray(results[0]) ? results[0] : [];
+    renderAdminReports();
+
+    if (isSuper) {
+      state.categories = Array.isArray(results[1]) ? results[1] : [];
+      state.users = Array.isArray(results[2]) ? results[2] : [];
+      state.contacts = Array.isArray(results[3]) ? results[3] : [];
+      renderAdminKategori();
+      renderAdminUsers();
+      renderAdminKontak();
+      renderContacts();
+      populateJenisAduanDropdown();
+    }
+    state.adminLoaded = true;
+    state.lastAdminFetch = Date.now();
+  }
+
+  // Sinkronisasi diam-diam HANYA 1 resource yang berubah (bukan 4 sekaligus)
+  async function syncAdminResource(scope) {
+    if (!state.user) return;
+    try {
+      if (scope === 'reports') {
+        const data = await API.getAdminReports(state.user.role);
+        state.adminReports = Array.isArray(data) ? data : [];
+        renderAdminReports();
+      } else if (scope === 'kategori') {
+        const data = await API.getCategoryData();
+        state.categories = Array.isArray(data) ? data : [];
         renderAdminKategori();
+        populateJenisAduanDropdown();
+      } else if (scope === 'users') {
+        const data = await API.getUsersList();
+        state.users = Array.isArray(data) ? data : [];
         renderAdminUsers();
+      } else if (scope === 'kontak') {
+        const data = await API.getContactsData();
+        state.contacts = Array.isArray(data) ? data : [];
         renderAdminKontak();
         renderContacts();
-        populateJenisAduanDropdown();
       }
+      state.lastAdminFetch = Date.now();
     } catch (err) {
-      Swal.fire('Gagal Memuat Admin', err.message, 'error');
-    } finally {
-      hideLoading();
+      // Abaikan error latar belakang agar UX tidak terganggu
     }
   }
 
@@ -745,7 +927,7 @@
     const isSuper = state.user && state.user.role === 'Super_Admin';
 
     const list = state.adminReports.filter((r) => {
-      if (st !== 'ALL' && r.status.toLowerCase() !== st.toLowerCase()) return false;
+      if (st !== 'ALL' && String(r.status || '').toLowerCase() !== st.toLowerCase()) return false;
       if (q && !`${r.reportId} ${r.namaPelapor} ${r.lokasiAlamat} ${r.jenisLaporan}`.toLowerCase().includes(q)) return false;
       return true;
     });
@@ -769,7 +951,7 @@
           <div class="text-[11px] text-slate-600">${esc(r.lokasiAlamat)}</div>
         </td>
         <td class="p-2.5">
-          <div class="font-semibold text-[#0f4c25]">${esc(r.kategoriBidang.replace(/_/g, ' '))}</div>
+          <div class="font-semibold text-[#0f4c25]">${esc(String(r.kategoriBidang || '').replace(/_/g, ' '))}</div>
           <div class="text-[11px] text-slate-600">${esc(r.jenisLaporan)}</div>
         </td>
         <td class="p-2.5">
@@ -838,22 +1020,30 @@
   async function printDisposition(reportId) {
     const win = window.open('', '_blank');
     if (win) win.document.write('<p style="font-family:sans-serif;padding:24px">Menyiapkan Lembar Disposisi...</p>');
+    let res = null;
+    let errMsg = '';
     showLoading('Menyiapkan Lembar Disposisi...');
     try {
-      const res = await API.getDispositionHtml(reportId);
-      if (win && res && res.html) {
-        win.document.open();
-        win.document.write(res.html);
-        win.document.close();
-      } else {
-        if (win) win.close();
-        Swal.fire('Gagal', 'Pop-up diblokir browser. Izinkan pop-up untuk mencetak Lembar Disposisi.', 'warning');
-      }
+      res = await API.getDispositionHtml(reportId);
     } catch (err) {
-      if (win) win.close();
-      Swal.fire('Error', err.message, 'error');
+      errMsg = err.message;
     } finally {
       hideLoading();
+    }
+
+    if (errMsg) {
+      if (win) win.close();
+      Swal.fire('Error', errMsg, 'error');
+      return;
+    }
+
+    if (win && res && res.html) {
+      win.document.open();
+      win.document.write(res.html);
+      win.document.close();
+    } else {
+      if (win) win.close();
+      Swal.fire('Gagal', 'Pop-up diblokir browser. Izinkan pop-up untuk mencetak Lembar Disposisi.', 'warning');
     }
   }
 
@@ -885,13 +1075,14 @@
     });
 
     // Dashboard filter
-    document.getElementById('btnRefreshDashboard').addEventListener('click', refreshDashboard);
+    document.getElementById('btnRefreshDashboard').addEventListener('click', () => refreshDashboard(false));
     ['filterBidang', 'filterStatus', 'filterSearch'].forEach((id) => {
       document.getElementById(id).addEventListener('input', renderDashboardList);
       document.getElementById(id).addEventListener('change', renderDashboardList);
     });
 
     document.getElementById('dashboardReportList').addEventListener('click', (e) => {
+      if (!canViewLatestReports(state.user)) return;
       const btn = e.target.closest('[data-detail-id]');
       if (!btn) return;
       const report = state.dashboardReports.find((r) => r.reportId === btn.dataset.detailId);
@@ -907,17 +1098,19 @@
     document.getElementById('inpFoto').addEventListener('change', async (e) => {
       const file = e.target.files[0];
       if (!file) return;
+      let errMsg = '';
+      showLoading('Mengompres foto...');
       try {
-        showLoading('Mengompres foto...');
         const compressed = await compressImage(file);
         state.reportFoto = compressed;
         document.getElementById('fotoPreview').src = compressed.base64;
         document.getElementById('fotoPreviewWrap').classList.remove('hidden');
       } catch (err) {
-        Swal.fire('Gagal Foto', err.message, 'error');
+        errMsg = err.message;
       } finally {
         hideLoading();
       }
+      if (errMsg) Swal.fire('Gagal Foto', errMsg, 'error');
     });
 
     document.getElementById('btnClearFoto').addEventListener('click', () => {
@@ -960,7 +1153,7 @@
 
     document.getElementById('adminSearchLaporan').addEventListener('input', renderAdminReports);
     document.getElementById('adminFilterStatus').addEventListener('change', renderAdminReports);
-    document.getElementById('btnAdminRefreshLaporan').addEventListener('click', loadAdminData);
+    document.getElementById('btnAdminRefreshLaporan').addEventListener('click', () => loadAdminData({ force: true }));
 
     // Delegated aksi tabel laporan admin
     document.getElementById('adminLaporanTbody').addEventListener('click', async (e) => {
@@ -1000,15 +1193,29 @@
           confirmButtonColor: '#dc2626'
         });
         if (!ok.isConfirmed) return;
+
+        let res = null;
+        let errMsg = '';
         showLoading('Menghapus laporan...');
         try {
-          const res = await API.deleteReport(id, state.user.role);
-          Swal.fire(res.success ? 'Terhapus' : 'Gagal', res.message, res.success ? 'success' : 'error');
-          if (res.success) loadAdminData();
+          res = await API.deleteReport(id, state.user.role);
         } catch (err) {
-          Swal.fire('Error', err.message, 'error');
+          errMsg = err.message;
         } finally {
           hideLoading();
+        }
+
+        if (errMsg) return Swal.fire('Error', errMsg, 'error');
+
+        if (res && res.success) {
+          state.adminReports = state.adminReports.filter((r) => r.reportId !== id);
+          state.dashboardReports = state.dashboardReports.filter((r) => r.reportId !== id);
+          renderAdminReports();
+          renderDashboardList();
+          showToast('success', res.message || 'Laporan berhasil dihapus.');
+          refreshDashboard(true);
+        } else {
+          Swal.fire('Gagal', (res && res.message) || 'Gagal menghapus laporan.', 'error');
         }
       }
     });
@@ -1025,40 +1232,69 @@
 
     document.getElementById('formUpdateStatus').addEventListener('submit', async (e) => {
       e.preventDefault();
+      const reportId = document.getElementById('updReportId').value;
+      const newStatus = document.getElementById('updStatus').value;
+      const catatan = document.getElementById('updCatatan').value.trim();
+      const petugasNama = document.getElementById('updPetugas').value.trim();
+
+      let res = null;
+      let errMsg = '';
       showLoading('Memperbarui status...');
       try {
-        const res = await API.updateReportStatus({
-          reportId: document.getElementById('updReportId').value,
-          newStatus: document.getElementById('updStatus').value,
-          catatan: document.getElementById('updCatatan').value.trim(),
-          petugasNama: document.getElementById('updPetugas').value.trim(),
+        res = await API.updateReportStatus({
+          reportId,
+          newStatus,
+          catatan,
+          petugasNama,
           fotoBase64: state.updFoto.base64,
           fileExt: state.updFoto.ext
         });
-        closeModal('modalUpdateStatus');
-        if (res && res.success) {
-          if (res.waUrl) {
-            const sendWa = await Swal.fire({
-              icon: 'success',
-              title: 'Status Diperbarui!',
-              text: 'Kirim notifikasi pembaruan ke WhatsApp pelapor sekarang?',
-              showCancelButton: true,
-              confirmButtonText: 'Buka WhatsApp',
-              cancelButtonText: 'Nanti Saja',
-              confirmButtonColor: '#16a34a'
-            });
-            if (sendWa.isConfirmed) window.open(res.waUrl, '_blank');
-          } else {
-            Swal.fire('Berhasil', res.message, 'success');
-          }
-          loadAdminData();
-        } else {
-          Swal.fire('Gagal', (res && res.message) || 'Gagal memperbarui status.', 'error');
-        }
       } catch (err) {
-        Swal.fire('Error', err.message, 'error');
+        errMsg = err.message;
       } finally {
         hideLoading();
+      }
+
+      if (errMsg) return Swal.fire('Error', errMsg, 'error');
+
+      if (res && res.success) {
+        closeModal('modalUpdateStatus');
+
+        // Pembaruan instan di layar tanpa menunggu reload server
+        const localAdmin = state.adminReports.find((x) => x.reportId === reportId);
+        if (localAdmin) {
+          localAdmin.status = newStatus;
+          localAdmin.petugasPJ = petugasNama;
+          localAdmin.catatanPetugas = catatan;
+          renderAdminReports();
+        }
+        const localDash = state.dashboardReports.find((x) => x.reportId === reportId);
+        if (localDash) {
+          localDash.status = newStatus;
+          localDash.catatan = catatan;
+          renderDashboardList();
+        }
+
+        // Sinkronisasi diam-diam (hanya laporan + dashboard)
+        syncAdminResource('reports');
+        refreshDashboard(true);
+
+        if (res.waUrl) {
+          const sendWa = await Swal.fire({
+            icon: 'success',
+            title: 'Status Diperbarui!',
+            text: 'Kirim notifikasi pembaruan ke WhatsApp pelapor sekarang?',
+            showCancelButton: true,
+            confirmButtonText: 'Buka WhatsApp',
+            cancelButtonText: 'Nanti Saja',
+            confirmButtonColor: '#16a34a'
+          });
+          if (sendWa.isConfirmed) window.open(res.waUrl, '_blank');
+        } else {
+          showToast('success', res.message || 'Status berhasil diperbarui.');
+        }
+      } else {
+        Swal.fire('Gagal', (res && res.message) || 'Gagal memperbarui status.', 'error');
       }
     });
 
@@ -1084,14 +1320,30 @@
       }
       const delBtn = e.target.closest('[data-kat-del]');
       if (delBtn) {
+        const id = delBtn.dataset.katDel;
         const ok = await Swal.fire({ title: 'Hapus kategori?', icon: 'warning', showCancelButton: true, confirmButtonColor: '#dc2626' });
         if (!ok.isConfirmed) return;
+
+        let res = null;
+        let errMsg = '';
         showLoading('Menghapus...');
         try {
-          const res = await API.deleteCategory(delBtn.dataset.katDel);
-          Swal.fire(res.success ? 'Berhasil' : 'Gagal', res.message, res.success ? 'success' : 'error');
-          if (res.success) loadAdminData();
-        } finally { hideLoading(); }
+          res = await API.deleteCategory(id);
+        } catch (err) {
+          errMsg = err.message;
+        } finally {
+          hideLoading();
+        }
+
+        if (errMsg) return Swal.fire('Error', errMsg, 'error');
+        if (res && res.success) {
+          state.categories = state.categories.filter((c) => c.idKategori !== id);
+          renderAdminKategori();
+          populateJenisAduanDropdown();
+          showToast('success', res.message || 'Kategori dihapus.');
+        } else {
+          Swal.fire('Gagal', (res && res.message) || 'Gagal menghapus kategori.', 'error');
+        }
       }
     });
     document.getElementById('formKategori').addEventListener('submit', async (e) => {
@@ -1103,15 +1355,26 @@
         kategori: document.getElementById('katNama').value.trim(),
         subKategori: document.getElementById('katSub').value.trim()
       };
+
+      let res = null;
+      let errMsg = '';
       showLoading('Menyimpan kategori...');
       try {
-        const res = id ? await API.updateCategory(data) : await API.addCategory(data);
-        closeModal('modalKategori');
-        Swal.fire(res.success ? 'Berhasil' : 'Gagal', res.message, res.success ? 'success' : 'error');
-        if (res.success) loadAdminData();
+        res = id ? await API.updateCategory(data) : await API.addCategory(data);
       } catch (err) {
-        Swal.fire('Error', err.message, 'error');
-      } finally { hideLoading(); }
+        errMsg = err.message;
+      } finally {
+        hideLoading();
+      }
+
+      if (errMsg) return Swal.fire('Error', errMsg, 'error');
+      if (res && res.success) {
+        closeModal('modalKategori');
+        showToast('success', res.message || 'Kategori disimpan.');
+        syncAdminResource('kategori');
+      } else {
+        Swal.fire('Gagal', (res && res.message) || 'Gagal menyimpan kategori.', 'error');
+      }
     });
 
     // CRUD Users
@@ -1145,14 +1408,29 @@
       }
       const delBtn = e.target.closest('[data-usr-del]');
       if (delBtn) {
+        const id = delBtn.dataset.usrDel;
         const ok = await Swal.fire({ title: 'Hapus akun ini?', icon: 'warning', showCancelButton: true, confirmButtonColor: '#dc2626' });
         if (!ok.isConfirmed) return;
+
+        let res = null;
+        let errMsg = '';
         showLoading('Menghapus...');
         try {
-          const res = await API.deleteUser(delBtn.dataset.usrDel);
-          Swal.fire(res.success ? 'Berhasil' : 'Gagal', res.message, res.success ? 'success' : 'error');
-          if (res.success) loadAdminData();
-        } finally { hideLoading(); }
+          res = await API.deleteUser(id);
+        } catch (err) {
+          errMsg = err.message;
+        } finally {
+          hideLoading();
+        }
+
+        if (errMsg) return Swal.fire('Error', errMsg, 'error');
+        if (res && res.success) {
+          state.users = state.users.filter((u) => u.userId !== id);
+          renderAdminUsers();
+          showToast('success', res.message || 'Akun dihapus.');
+        } else {
+          Swal.fire('Gagal', (res && res.message) || 'Gagal menghapus akun.', 'error');
+        }
       }
     });
     document.getElementById('formUser').addEventListener('submit', async (e) => {
@@ -1167,15 +1445,26 @@
         role: document.getElementById('usrRole').value,
         password: document.getElementById('usrPassword').value
       };
+
+      let res = null;
+      let errMsg = '';
       showLoading('Menyimpan akun...');
       try {
-        const res = id ? await API.updateUserRole(data) : await API.addOfficer(data);
-        closeModal('modalUser');
-        Swal.fire(res.success ? 'Berhasil' : 'Gagal', res.message, res.success ? 'success' : 'error');
-        if (res.success) loadAdminData();
+        res = id ? await API.updateUserRole(data) : await API.addOfficer(data);
       } catch (err) {
-        Swal.fire('Error', err.message, 'error');
-      } finally { hideLoading(); }
+        errMsg = err.message;
+      } finally {
+        hideLoading();
+      }
+
+      if (errMsg) return Swal.fire('Error', errMsg, 'error');
+      if (res && res.success) {
+        closeModal('modalUser');
+        showToast('success', res.message || 'Akun disimpan.');
+        syncAdminResource('users');
+      } else {
+        Swal.fire('Gagal', (res && res.message) || 'Gagal menyimpan akun.', 'error');
+      }
     });
 
     // CRUD Kontak & Medsos
@@ -1207,14 +1496,30 @@
       }
       const delBtn = e.target.closest('[data-ktk-del]');
       if (delBtn) {
+        const id = delBtn.dataset.ktkDel;
         const ok = await Swal.fire({ title: 'Hapus kontak ini?', icon: 'warning', showCancelButton: true, confirmButtonColor: '#dc2626' });
         if (!ok.isConfirmed) return;
+
+        let res = null;
+        let errMsg = '';
         showLoading('Menghapus...');
         try {
-          const res = await API.deleteContact(delBtn.dataset.ktkDel, state.user.role);
-          Swal.fire(res.success ? 'Berhasil' : 'Gagal', res.message, res.success ? 'success' : 'error');
-          if (res.success) loadAdminData();
-        } finally { hideLoading(); }
+          res = await API.deleteContact(id, state.user.role);
+        } catch (err) {
+          errMsg = err.message;
+        } finally {
+          hideLoading();
+        }
+
+        if (errMsg) return Swal.fire('Error', errMsg, 'error');
+        if (res && res.success) {
+          state.contacts = state.contacts.filter((c) => c.idKontak !== id);
+          renderAdminKontak();
+          renderContacts();
+          showToast('success', res.message || 'Kontak dihapus.');
+        } else {
+          Swal.fire('Gagal', (res && res.message) || 'Gagal menghapus kontak.', 'error');
+        }
       }
     });
     document.getElementById('formKontak').addEventListener('submit', async (e) => {
@@ -1230,17 +1535,28 @@
         isEmergency: document.getElementById('ktkEmergency').checked,
         urutan: parseInt(document.getElementById('ktkUrutan').value, 10) || 1
       };
+
+      let res = null;
+      let errMsg = '';
       showLoading('Menyimpan kontak...');
       try {
-        const res = id
+        res = id
           ? await API.updateContact(data, state.user.role)
           : await API.addContact(data, state.user.role);
-        closeModal('modalKontak');
-        Swal.fire(res.success ? 'Berhasil' : 'Gagal', res.message, res.success ? 'success' : 'error');
-        if (res.success) loadAdminData();
       } catch (err) {
-        Swal.fire('Error', err.message, 'error');
-      } finally { hideLoading(); }
+        errMsg = err.message;
+      } finally {
+        hideLoading();
+      }
+
+      if (errMsg) return Swal.fire('Error', errMsg, 'error');
+      if (res && res.success) {
+        closeModal('modalKontak');
+        showToast('success', res.message || 'Kontak disimpan.');
+        syncAdminResource('kontak');
+      } else {
+        Swal.fire('Gagal', (res && res.message) || 'Gagal menyimpan kontak.', 'error');
+      }
     });
   }
 
