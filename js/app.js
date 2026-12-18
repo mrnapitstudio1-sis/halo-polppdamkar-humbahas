@@ -13,6 +13,7 @@
     reportFoto: { base64: '', ext: 'jpg' },
     updFoto: { base64: '', ext: 'jpg' },
     chartBidang: null,
+    chartKunjungan: null,
     mapDashboard: null,
     mapDashboardMarkers: [],
     mapPicker: null,
@@ -20,7 +21,7 @@
     currentView: 'beranda'
   };
 
-  // Safe localStorage
+  // Safe localStorage & sessionStorage
   const memoryStore = {};
   const safeStorage = {
     get(key) {
@@ -33,6 +34,77 @@
       try { localStorage.removeItem(key); } catch (e) { delete memoryStore[key]; }
     }
   };
+
+  const memorySession = {};
+  const safeSession = {
+    get(key) {
+      try { return sessionStorage.getItem(key); } catch (e) { return memorySession[key] || null; }
+    },
+    set(key, val) {
+      try { sessionStorage.setItem(key, val); } catch (e) { memorySession[key] = val; }
+    }
+  };
+
+  const VISIT_KEY_PREFIX = (CFG && CFG.STORAGE_KEY) ? CFG.STORAGE_KEY : 'halo_polpp_damkar';
+  const VISIT_ID_KEY = `${VISIT_KEY_PREFIX}_visitor_id`;
+  const VISIT_DATE_KEY = `${VISIT_KEY_PREFIX}_visit_date`;
+  const VISIT_SESSION_KEY = `${VISIT_KEY_PREFIX}_visit_session`;
+
+  function getTodayKeyWib() {
+    try {
+      return new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Jakarta',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit'
+      }).format(new Date());
+    } catch (e) {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+  }
+
+  function formatWibNow() {
+    try {
+      return new Intl.DateTimeFormat('id-ID', {
+        timeZone: 'Asia/Jakarta',
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+      }).format(new Date()) + ' WIB';
+    } catch (e) {
+      return new Date().toLocaleString('id-ID');
+    }
+  }
+
+  function buildVisitMeta() {
+    const today = getTodayKeyWib();
+    let visitorId = safeStorage.get(VISIT_ID_KEY);
+    if (!visitorId) {
+      visitorId = `v_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+      safeStorage.set(VISIT_ID_KEY, visitorId);
+    }
+
+    const isNewSession = safeSession.get(VISIT_SESSION_KEY) !== '1';
+    const isUniqueToday = safeStorage.get(VISIT_DATE_KEY) !== today;
+    const shouldTrack = isNewSession || isUniqueToday;
+
+    return {
+      meta: {
+        track: shouldTrack,
+        isNewSession,
+        isUniqueToday,
+        visitorId,
+        dateKey: today
+      },
+      markRecorded() {
+        if (isNewSession) safeSession.set(VISIT_SESSION_KEY, '1');
+        if (isUniqueToday) safeStorage.set(VISIT_DATE_KEY, today);
+      }
+    };
+  }
 
   function esc(str) {
     return String(str ?? '')
@@ -110,13 +182,13 @@
     return role !== '' && role !== 'masyarakat' && role !== 'publik' && role !== 'public';
   }
 
-function toggleLatestReportsVisibility() {
-  const allowed = canViewLatestReports(state.user);
-  const section = document.getElementById('sectionDaftarLaporan');
-  const listEl = document.getElementById('dashboardReportList');
-  if (section) section.classList.toggle('hidden', !allowed);
-  if (!allowed && listEl) listEl.innerHTML = '';
-}
+  function toggleLatestReportsVisibility() {
+    const allowed = canViewLatestReports(state.user);
+    const section = document.getElementById('sectionDaftarLaporan');
+    const listEl = document.getElementById('dashboardReportList');
+    if (section) section.classList.toggle('hidden', !allowed);
+    if (!allowed && listEl) listEl.innerHTML = '';
+  }
 
   // Kompres gambar sebelum dikirim ke Google Apps Script
   function compressImage(file, maxWidth = 1024, quality = 0.68) {
@@ -227,8 +299,9 @@ function toggleLatestReportsVisibility() {
 
     window.scrollTo({ top: 0, behavior: 'smooth' });
 
-    if (viewName === 'beranda' && state.mapDashboard) {
-      setTimeout(() => state.mapDashboard.invalidateSize(), 200);
+    if (viewName === 'beranda') {
+      if (state.mapDashboard) setTimeout(() => state.mapDashboard.invalidateSize(), 200);
+      if (state.chartKunjungan) setTimeout(() => state.chartKunjungan.resize(), 200);
     }
     if (viewName === 'lapor') {
       setTimeout(initPickerMap, 200);
@@ -263,15 +336,16 @@ function toggleLatestReportsVisibility() {
     refreshDashboard(true);
   }
 
-  // ==================== BOOTSTRAP & DASHBOARD ====================
+  // ==================== BOOTSTRAP, DASHBOARD & STATISTIK KUNJUNGAN ====================
   async function loadInitialData() {
     showLoading('Menghubungkan ke server...');
+    const visitInfo = buildVisitMeta();
     let boot = null;
     let errMsg = '';
     try {
       const role = state.user ? state.user.role : 'PUBLIC';
       const userId = state.user ? state.user.userId : '';
-      boot = await API.getBootstrapPublic(role, userId);
+      boot = await API.getBootstrapPublic(role, userId, visitInfo.meta);
     } catch (err) {
       errMsg = err.message;
     } finally {
@@ -283,6 +357,10 @@ function toggleLatestReportsVisibility() {
       return;
     }
 
+    if (boot && boot.success !== false) {
+      visitInfo.markRecorded();
+    }
+
     state.categories = Array.isArray(boot.categories) ? boot.categories : [];
     state.contacts = Array.isArray(boot.contacts) ? boot.contacts : [];
     renderContacts();
@@ -290,16 +368,174 @@ function toggleLatestReportsVisibility() {
     if (boot.dashboard) {
       applyDashboardData(boot.dashboard);
     }
+    if (boot.visitStats) {
+      applyVisitStats(boot.visitStats);
+    } else {
+      refreshVisitStatsSilent();
+    }
+  }
+
+  async function refreshVisitStatsSilent() {
+    try {
+      const vs = await API.getVisitStats();
+      if (vs) applyVisitStats(vs);
+    } catch (err) {
+      // Abaikan diam-diam jika endpoint getVisitStats belum aktif di backend
+    }
+  }
+
+  function buildEmpty7Days() {
+    const out = [];
+    const now = new Date();
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(now);
+      d.setDate(now.getDate() - i);
+      let label;
+      try {
+        label = new Intl.DateTimeFormat('id-ID', {
+          timeZone: 'Asia/Jakarta',
+          day: '2-digit',
+          month: '2-digit'
+        }).format(d);
+      } catch (e) {
+        label = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+      }
+      out.push({ label, visits: 0, unique: 0 });
+    }
+    return out;
+  }
+
+  function normalizeVisitStats(raw) {
+    const src = raw && typeof raw === 'object'
+      ? (raw.visitStats || raw.stats || raw.data || raw)
+      : {};
+    const toNum = (val) => {
+      const n = Number(val);
+      return Number.isFinite(n) && n >= 0 ? Math.floor(n) : 0;
+    };
+    const trend = Array.isArray(src.trend7Days)
+      ? src.trend7Days
+      : Array.isArray(src.last7DaysTrend)
+        ? src.last7DaysTrend
+        : Array.isArray(src.daily)
+          ? src.daily
+          : Array.isArray(src.trend)
+            ? src.trend
+            : [];
+
+    return {
+      today: toNum(src.today ?? src.hariIni),
+      todayUnique: toNum(src.todayUnique ?? src.hariIniUnik ?? src.uniqueToday),
+      week: toNum(src.week ?? src.week7 ?? src.last7Days ?? src.tujuhHari),
+      weekUnique: toNum(src.weekUnique ?? src.last7DaysUnique ?? src.tujuhHariUnik),
+      month: toNum(src.month ?? src.bulanIni),
+      monthUnique: toNum(src.monthUnique ?? src.bulanIniUnik),
+      total: toNum(src.total ?? src.totalKunjungan),
+      totalUnique: toNum(src.totalUnique ?? src.totalUnik),
+      updatedAt: src.updatedAt || '',
+      trend
+    };
+  }
+
+  function applyVisitStats(raw) {
+    if (!raw || raw.success === false) return;
+    const vs = normalizeVisitStats(raw);
+    const fmt = (n) => Number(n || 0).toLocaleString('id-ID');
+
+    const setEl = (id, text) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = text;
+    };
+
+    setEl('visitToday', fmt(vs.today));
+    setEl('visitTodayUnique', fmt(vs.todayUnique));
+    setEl('visitWeek', fmt(vs.week));
+    setEl('visitWeekUnique', fmt(vs.weekUnique));
+    setEl('visitMonth', fmt(vs.month));
+    setEl('visitMonthUnique', fmt(vs.monthUnique));
+    setEl('visitTotal', fmt(vs.total));
+    setEl('visitTotalUnique', fmt(vs.totalUnique));
+    setEl('visitUpdatedAt', vs.updatedAt ? `Diperbarui: ${vs.updatedAt}` : `Diperbarui: ${formatWibNow()}`);
+
+    renderVisitChart(vs.trend);
+  }
+
+  function formatTrendLabel(item) {
+    if (item && item.label) return String(item.label);
+    const rawDate = item && (item.date || item.tanggal);
+    if (typeof rawDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(rawDate)) {
+      const parts = rawDate.split('-');
+      return `${parts[2]}/${parts[1]}`;
+    }
+    return rawDate ? String(rawDate) : '-';
+  }
+
+  function renderVisitChart(trend) {
+    const ctx = document.getElementById('chartKunjungan');
+    if (!ctx || typeof Chart === 'undefined') return;
+
+    const rows = Array.isArray(trend) && trend.length > 0 ? trend : buildEmpty7Days();
+    const labels = rows.map(formatTrendLabel);
+    const dVisits = rows.map((r) => Number(r.visits ?? r.kunjungan ?? r.total ?? 0) || 0);
+    const dUnique = rows.map((r) => Number(r.unique ?? r.unik ?? 0) || 0);
+
+    if (state.chartKunjungan) state.chartKunjungan.destroy();
+
+    state.chartKunjungan = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels,
+        datasets: [
+          {
+            label: 'Total Kunjungan',
+            data: dVisits,
+            borderColor: '#0f4c25',
+            backgroundColor: 'rgba(15, 76, 37, 0.12)',
+            borderWidth: 2.5,
+            pointRadius: 3,
+            pointBackgroundColor: '#0f4c25',
+            fill: true,
+            tension: 0.35
+          },
+          {
+            label: 'Unik Harian',
+            data: dUnique,
+            borderColor: '#d97706',
+            backgroundColor: 'rgba(217, 119, 6, 0.08)',
+            borderWidth: 2,
+            borderDash: [4, 4],
+            pointRadius: 3,
+            pointBackgroundColor: '#d97706',
+            fill: false,
+            tension: 0.35
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: { legend: { position: 'bottom' } },
+        scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+      }
+    });
   }
 
   async function refreshDashboard(silent = false) {
     if (!silent) showLoading('Memperbarui laporan...');
     let data = null;
+    let visitData = null;
     let errMsg = '';
     try {
       const role = state.user ? state.user.role : 'PUBLIC';
       const userId = state.user ? state.user.userId : '';
-      data = await API.getPublicDashboardData(role, userId);
+      const tasks = [API.getPublicDashboardData(role, userId)];
+      if (!silent) {
+        tasks.push(API.getVisitStats().catch(() => null));
+      }
+      const results = await Promise.all(tasks);
+      data = results[0];
+      visitData = results[1] || null;
     } catch (err) {
       errMsg = err.message;
     } finally {
@@ -311,6 +547,7 @@ function toggleLatestReportsVisibility() {
       return;
     }
     if (data) applyDashboardData(data);
+    if (visitData) applyVisitStats(visitData);
   }
 
   function applyDashboardData(data) {
