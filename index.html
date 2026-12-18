@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Halo Pol PP Damkar Humbahas</title>
+  <meta name="theme-color" content="#0f4c25" />
+  <link rel="manifest" href="./manifest.json" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Font Awesome 6 -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+  <!-- Leaflet Map -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <!-- SweetAlert2 -->
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+
+  <link rel="stylesheet" href="./css/style.css" />
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- LOADING OVERLAY -->
+  <div id="loadingOverlay" class="loading-overlay fixed inset-0 bg-slate-900/50 z-[9999] hidden items-center justify-center">
+    <div class="bg-white rounded-2xl shadow-xl px-6 py-5 flex flex-col items-center gap-3">
+      <div class="w-10 h-10 border-4 border-emerald-700 border-t-amber-400 rounded-full animate-spin"></div>
+      <p id="loadingText" class="text-sm font-semibold text-slate-700">Memuat data...</p>
+    </div>
+  </div>
+
+  <!-- HEADER / NAVBAR -->
+  <header class="bg-[#0b2545] text-white shadow-lg sticky top-0 z-50 border-b-2 border-[#d4af37]">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-[#0f4c25] border border-[#d4af37] flex items-center justify-center shrink-0">
+          <i class="fa-solid fa-shield-halved text-[#d4af37] text-lg"></i>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-sm sm:text-base font-extrabold tracking-wide leading-tight truncate">
+            HALO POL PP DAMKAR HUMBAHAS
+          </h1>
+          <p class="text-[11px] text-amber-200/90 truncate">
+            Pemerintah Kabupaten Humbang Hasundutan
+          </p>
+        </div>
+      </div>
+
+      <!-- Navigasi Desktop -->
+      <nav class="hidden md:flex items-center gap-1">
+        <button data-nav="beranda" class="nav-btn active px-3 py-2 rounded-lg text-sm font-medium hover:bg-white/10 transition">
+          <i class="fa-solid fa-house mr-1"></i> Beranda
+        </button>
+        <button data-nav="lapor" class="nav-btn px-3 py-2 rounded-lg text-sm font-medium hover:bg-white/10 transition">
+          <i class="fa-solid fa-bullhorn mr-1"></i> Buat Laporan
+        </button>
+        <button data-nav="kontak" class="nav-btn px-3 py-2 rounded-lg text-sm font-medium hover:bg-white/10 transition">
+          <i class="fa-solid fa-address-book mr-1"></i> Kontak
+        </button>
+        <button id="btnNavAdminDesktop" data-nav="admin" class="nav-btn hidden px-3 py-2 rounded-lg text-sm font-medium hover:bg-white/10 transition">
+          <i class="fa-solid fa-user-shield mr-1"></i> Panel Admin
+        </button>
+        <button id="btnNavAkunDesktop" data-nav="akun" class="nav-btn px-3 py-2 rounded-lg text-sm font-medium bg-[#0f4c25] border border-[#d4af37]/60 hover:bg-emerald-800 transition ml-2">
+          <i class="fa-solid fa-right-to-bracket mr-1"></i> Masuk
+        </button>
+        <button id="btnLogoutDesktop" class="hidden px-3 py-2 rounded-lg text-sm font-medium bg-red-600/90 hover:bg-red-700 transition ml-2">
+          <i class="fa-solid fa-right-from-bracket mr-1"></i> Keluar
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- KONTEN UTAMA -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 py-5">
+
+    <!-- Banner Status User Aktif -->
+    <div id="userStatusBar" class="hidden mb-4 bg-white border-l-4 border-[#0f4c25] rounded-xl shadow-sm px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+      <div class="text-sm text-slate-700">
+        <i class="fa-solid fa-circle-user text-[#0f4c25] mr-1.5"></i>
+        Masuk sebagai <strong id="lblUserName">-</strong>
+        <span id="lblUserRole" class="ml-1.5 text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800"></span>
+      </div>
+      <button id="btnLogoutMobileBar" class="text-xs font-semibold text-red-600 hover:underline md:hidden">
+        <i class="fa-solid fa-right-from-bracket mr-1"></i> Keluar
+      </button>
+    </div>
+
+    <!-- ===================== VIEW: BERANDA ===================== -->
+    <section id="view-beranda" class="space-y-5">
+      <!-- Hero -->
+      <div class="hero-gradient rounded-2xl shadow-lg p-5 sm:p-7 text-white border-b-4 border-[#d4af37]">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+          <div class="max-w-2xl space-y-2">
+            <span class="inline-block text-[11px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-white/15 text-amber-200 border border-amber-300/40">
+              Layanan Pengaduan Cepat &amp; Terpadu
+            </span>
+            <h2 class="text-2xl sm:text-3xl font-extrabold leading-tight">
+              Siaga Ketertiban Umum, Penegakan Perda &amp; Pemadam Kebakaran
+            </h2>
+            <p class="text-sm text-slate-100/90">
+              Laporkan gangguan Trantibumlinmas, pelanggaran Perda/Perbup, atau kondisi darurat kebakaran dan penyelamatan di Kabupaten Humbang Hasundutan langsung dari ponsel Anda.
+            </p>
+          </div>
+          <div class="flex flex-col sm:flex-row gap-3 shrink-0">
+            <button id="btnHeroLapor" class="px-5 py-3 rounded-xl bg-[#d4af37] text-[#0b2545] font-extrabold text-sm shadow hover:bg-amber-300 transition flex items-center justify-center gap-2">
+              <i class="fa-solid fa-paper-plane"></i> Buat Laporan
+            </button>
+            <button id="btnHeroDarurat" class="px-5 py-3 rounded-xl bg-red-600 text-white font-extrabold text-sm shadow hover:bg-red-700 transition flex items-center justify-center gap-2 animate-pulse">
+              <i class="fa-solid fa-fire-flame-curved"></i> Darurat Gulkarmat
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- KPI Statistik -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div class="bg-white rounded-2xl shadow-sm p-4 border border-slate-200">
+          <p class="text-xs font-semibold text-slate-500 uppercase">Total Laporan</p>
+          <p id="statTotal" class="text-2xl sm:text-3xl font-extrabold text-[#0b2545] mt-1">0</p>
+        </div>
+        <div class="bg-white rounded-2xl shadow-sm p-4 border border-amber-200">
+          <p class="text-xs font-semibold text-amber-700 uppercase">Masuk</p>
+          <p id="statMasuk" class="text-2xl sm:text-3xl font-extrabold text-amber-600 mt-1">0</p>
+        </div>
+        <div class="bg-white rounded-2xl shadow-sm p-4 border border-blue-200">
+          <p class="text-xs font-semibold text-blue-700 uppercase">Proses</p>
+          <p id="statProses" class="text-2xl sm:text-3xl font-extrabold text-blue-600 mt-1">0</p>
+        </div>
+        <div class="bg-white rounded-2xl shadow-sm p-4 border border-emerald-200">
+          <p class="text-xs font-semibold text-emerald-700 uppercase">Selesai</p>
+          <p id="statSelesai" class="text-2xl sm:text-3xl font-extrabold text-emerald-700 mt-1">0</p>
+        </div>
+      </div>
+
+      <!-- Grafik & Peta -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div class="bg-white rounded-2xl shadow-sm p-4 border border-slate-200">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="font-bold text-slate-800 text-sm sm:text-base">
+              <i class="fa-solid fa-chart-column text-[#0f4c25] mr-1.5"></i> Statistik per Bidang
+            </h3>
+            <button id="btnRefreshDashboard" class="text-xs px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 font-semibold text-slate-700">
+              <i class="fa-solid fa-rotate mr-1"></i> Muat Ulang
+            </button>
+          </div>
+          <div class="relative h-64">
+            <canvas id="chartBidang"></canvas>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl shadow-sm p-4 border border-slate-200">
+          <h3 class="font-bold text-slate-800 text-sm sm:text-base mb-3">
+            <i class="fa-solid fa-map-location-dot text-[#0f4c25] mr-1.5"></i> Peta Sebaran Laporan
+          </h3>
+          <div id="mapDashboard" class="h-64 w-full rounded-xl border border-slate-200"></div>
+        </div>
+      </div>
+
+      <!-- Daftar Laporan -->
+      <div class="bg-white rounded-2xl shadow-sm p-4 border border-slate-200 space-y-4">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <h3 id="lblDaftarLaporanTitle" class="font-bold text-slate-800 text-base">
+            <i class="fa-solid fa-list-check text-[#0f4c25] mr-1.5"></i> Daftar Laporan Terbaru
+          </h3>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <select id="filterBidang" class="text-sm rounded-lg border border-slate-300 px-3 py-1.5 bg-white">
+              <option value="ALL">Semua Bidang</option>
+              <option value="Trantibumlinmas">Trantibumlinmas</option>
+              <option value="Penegakan_PHD">Penegakan PHD</option>
+              <option value="Gulkarmat">Gulkarmat</option>
+            </select>
+            <select id="filterStatus" class="text-sm rounded-lg border border-slate-300 px-3 py-1.5 bg-white">
+              <option value="ALL">Semua Status</option>
+              <option value="Masuk">Masuk</option>
+              <option value="Proses">Proses</option>
+              <option value="Selesai">Selesai</option>
+            </select>
+            <input id="filterSearch" type="text" placeholder="Cari ID / lokasi / uraian..." class="text-sm rounded-lg border border-slate-300 px-3 py-1.5" />
+          </div>
+        </div>
+
+        <div id="dashboardReportList" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+      </div>
+    </section>
+
+    <!-- ===================== VIEW: BUAT LAPORAN ===================== -->
+    <section id="view-lapor" class="hidden max-w-3xl mx-auto">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div id="formReportHeader" class="bg-[#0b2545] text-white px-5 py-4 flex items-center justify-between">
+          <div>
+            <h2 class="text-lg font-extrabold"><i class="fa-solid fa-file-signature mr-1.5 text-[#d4af37]"></i> Formulir Pengaduan Masyarakat</h2>
+            <p class="text-xs text-slate-200">Laporan diteruskan langsung ke petugas bidang terkait melalui sistem &amp; email.</p>
+          </div>
+        </div>
+
+        <form id="formReport" class="p-5 space-y-4">
+          <!-- Toggle Darurat -->
+          <label class="flex items-start gap-3 p-3.5 rounded-xl bg-red-50 border border-red-200 cursor-pointer">
+            <input id="chkEmergency" type="checkbox" class="mt-1 w-4 h-4 accent-red-600" />
+            <div>
+              <p class="text-sm font-bold text-red-700">Laporan Darurat (Kebakaran / Penyelamatan Jiwa - Gulkarmat)</p>
+              <p class="text-xs text-red-600">Centang bila membutuhkan respons cepat. Bidang otomatis diarahkan ke Gulkarmat.</p>
+            </div>
+          </label>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Nama Pelapor *</label>
+              <input id="inpNamaPelapor" type="text" required placeholder="Nama lengkap Anda" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-600 focus:outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">No. HP / WhatsApp *</label>
+              <input id="inpNoHp" type="tel" required placeholder="Contoh: 081234567890" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-600 focus:outline-none" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Bidang Tujuan *</label>
+              <select id="inpBidang" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white focus:ring-2 focus:ring-emerald-600 focus:outline-none">
+                <option value="">-- Pilih Bidang --</option>
+                <option value="Trantibumlinmas">Trantibumlinmas</option>
+                <option value="Penegakan_PHD">Penegakan PHD</option>
+                <option value="Gulkarmat">Gulkarmat (Damkar &amp; Penyelamatan)</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Jenis Aduan *</label>
+              <select id="inpJenisAduan" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white focus:ring-2 focus:ring-emerald-600 focus:outline-none">
+                <option value="">-- Pilih Bidang Terlebih Dahulu --</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Uraian Kejadian *</label>
+            <textarea id="inpDeskripsi" rows="3" required placeholder="Jelaskan kronologi, kondisi di lapangan, dan kebutuhan mendesak..." class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-600 focus:outline-none"></textarea>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Alamat / Patokan Lokasi *</label>
+            <input id="inpLokasiAlamat" type="text" required placeholder="Jalan, Desa/Kelurahan, Kecamatan, patokan terdekat" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-600 focus:outline-none" />
+          </div>
+
+          <!-- Peta Lokasi -->
+          <div class="space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <label class="text-xs font-bold text-slate-700">Titik Koordinat GPS (Klik/geser pin di peta)</label>
+              <button type="button" id="btnGetGps" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-[#0f4c25] text-white hover:bg-emerald-800 transition">
+                <i class="fa-solid fa-location-crosshairs mr-1"></i> Ambil Lokasi GPS Saya
+              </button>
+            </div>
+            <div id="mapPicker" class="h-56 w-full rounded-xl border border-slate-300"></div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-[11px] text-slate-500">Latitude</label>
+                <input id="inpLat" type="number" step="any" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-slate-50" />
+              </div>
+              <div>
+                <label class="block text-[11px] text-slate-500">Longitude</label>
+                <input id="inpLng" type="number" step="any" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-slate-50" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Foto Bukti -->
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Foto Bukti (Opsional, otomatis dikompres)</label>
+            <input id="inpFoto" type="file" accept="image/*" class="w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-slate-200 file:text-slate-800 file:font-semibold hover:file:bg-slate-300" />
+            <div id="fotoPreviewWrap" class="hidden mt-2 relative inline-block">
+              <img id="fotoPreview" src="" alt="Preview Foto" class="max-h-44 rounded-xl border border-slate-300 shadow-sm" />
+              <button type="button" id="btnClearFoto" class="absolute top-1 right-1 bg-red-600 text-white rounded-full w-6 h-6 text-xs flex items-center justify-center shadow">
+                <i class="fa-solid fa-xmark"></i>
+              </button>
+            </div>
+          </div>
+
+          <button type="submit" id="btnSubmitReport" class="w-full py-3 rounded-xl bg-[#0f4c25] hover:bg-emerald-800 text-white font-extrabold text-sm shadow transition">
+            <i class="fa-solid fa-paper-plane mr-1.5"></i> Kirim Laporan Sekarang
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- ===================== VIEW: KONTAK & MEDSOS ===================== -->
+    <section id="view-kontak" class="hidden space-y-5">
+      <div class="bg-white rounded-2xl shadow-sm p-5 border border-slate-200">
+        <h2 class="text-lg font-extrabold text-[#0b2545] mb-1">
+          <i class="fa-solid fa-address-book text-[#0f4c25] mr-1.5"></i> Kontak Resmi &amp; Media Sosial
+        </h2>
+        <p class="text-sm text-slate-600">Hubungi pejabat struktural, posko piket petugas, atau ikuti kanal informasi resmi Satpol PP &amp; Damkar Kabupaten Humbang Hasundutan.</p>
+      </div>
+
+      <div>
+        <h3 class="font-bold text-slate-800 mb-3"><i class="fa-solid fa-phone-volume text-red-600 mr-1.5"></i> Posko Piket &amp; Layanan Petugas</h3>
+        <div id="kontakPetugasList" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+      </div>
+
+      <div>
+        <h3 class="font-bold text-slate-800 mb-3"><i class="fa-solid fa-user-tie text-[#0b2545] mr-1.5"></i> Pejabat Struktural</h3>
+        <div id="kontakPejabatList" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+      </div>
+
+      <div>
+        <h3 class="font-bold text-slate-800 mb-3"><i class="fa-brands fa-facebook text-blue-600 mr-1.5"></i> Media Sosial Resmi</h3>
+        <div id="kontakFacebookList" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+      </div>
+    </section>
+
+    <!-- ===================== VIEW: AKUN (LOGIN / DAFTAR) ===================== -->
+    <section id="view-akun" class="hidden max-w-md mx-auto">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="flex border-b border-slate-200">
+          <button id="tabAuthLogin" class="flex-1 py-3 text-sm font-bold bg-[#0b2545] text-white">Masuk Akun</button>
+          <button id="tabAuthRegister" class="flex-1 py-3 text-sm font-bold bg-slate-100 text-slate-700">Daftar Masyarakat</button>
+        </div>
+
+        <!-- Form Login -->
+        <form id="formLogin" class="p-5 space-y-4">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Email</label>
+            <input id="loginEmail" type="email" required placeholder="nama@email.com" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Password</label>
+            <input id="loginPassword" type="password" required placeholder="Masukkan password" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-[#0f4c25] hover:bg-emerald-800 text-white font-bold text-sm">
+            <i class="fa-solid fa-right-to-bracket mr-1"></i> Masuk
+          </button>
+          <p class="text-[11px] text-slate-500 text-center">
+            Masyarakat dapat melapor tanpa login, atau daftar untuk memantau riwayat laporan sendiri.
+          </p>
+        </form>
+
+        <!-- Form Register -->
+        <form id="formRegister" class="hidden p-5 space-y-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Nama Lengkap *</label>
+            <input id="regNama" type="text" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Email *</label>
+            <input id="regEmail" type="email" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">No. HP / WhatsApp *</label>
+            <input id="regNoHp" type="tel" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">NIK (Opsional)</label>
+            <input id="regNik" type="text" maxlength="16" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Password *</label>
+            <input id="regPassword" type="password" required minlength="5" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-[#0b2545] hover:bg-slate-800 text-white font-bold text-sm">
+            <i class="fa-solid fa-user-plus mr-1"></i> Daftar Akun
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- ===================== VIEW: PANEL ADMIN ===================== -->
+    <section id="view-admin" class="hidden space-y-4">
+      <div class="bg-white rounded-2xl shadow-sm p-4 border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-extrabold text-[#0b2545]">
+            <i class="fa-solid fa-user-shield text-[#0f4c25] mr-1.5"></i> Panel Admin &amp; Petugas
+          </h2>
+          <p id="lblAdminScope" class="text-xs text-slate-500">Kelola tindak lanjut laporan masuk.</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button data-admin-tab="laporan" class="admin-tab-btn active px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-700">Laporan</button>
+          <button id="btnAdminTabKategori" data-admin-tab="kategori" class="admin-tab-btn hidden px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-700">Kategori</button>
+          <button id="btnAdminTabUsers" data-admin-tab="users" class="admin-tab-btn hidden px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-700">Pengguna</button>
+          <button id="btnAdminTabKontak" data-admin-tab="kontak" class="admin-tab-btn hidden px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-700">Kontak &amp; Medsos</button>
+        </div>
+      </div>
+
+      <!-- Tab Admin: Laporan -->
+      <div id="admin-tab-laporan" class="bg-white rounded-2xl shadow-sm p-4 border border-slate-200 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <input id="adminSearchLaporan" type="text" placeholder="Cari ID / nama pelapor / alamat..." class="text-sm rounded-lg border border-slate-300 px-3 py-1.5 w-full sm:w-72" />
+          <div class="flex gap-2">
+            <select id="adminFilterStatus" class="text-sm rounded-lg border border-slate-300 px-2.5 py-1.5 bg-white">
+              <option value="ALL">Semua Status</option>
+              <option value="Masuk">Masuk</option>
+              <option value="Proses">Proses</option>
+              <option value="Selesai">Selesai</option>
+            </select>
+            <button id="btnAdminRefreshLaporan" class="text-xs px-3 py-1.5 rounded-lg bg-[#0f4c25] text-white font-bold">
+              <i class="fa-solid fa-rotate"></i>
+            </button>
+          </div>
+        </div>
+        <div class="table-scroll">
+          <table class="w-full text-xs sm:text-sm text-left border-collapse">
+            <thead>
+              <tr class="bg-[#0b2545] text-white">
+                <th class="p-2.5 whitespace-nowrap">ID / Waktu</th>
+                <th class="p-2.5">Pelapor &amp; Lokasi</th>
+                <th class="p-2.5">Bidang / Jenis</th>
+                <th class="p-2.5">Status</th>
+                <th class="p-2.5 text-center whitespace-nowrap">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="adminLaporanTbody" class="divide-y divide-slate-200"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Tab Admin: Kategori -->
+      <div id="admin-tab-kategori" class="hidden bg-white rounded-2xl shadow-sm p-4 border border-slate-200 space-y-3">
+        <div class="flex items-center justify-between">
+          <h3 class="font-bold text-slate-800">Master Kategori Aduan</h3>
+          <button id="btnAddCategory" class="text-xs px-3 py-2 rounded-lg bg-[#0f4c25] text-white font-bold">
+            <i class="fa-solid fa-plus mr-1"></i> Tambah Kategori
+          </button>
+        </div>
+        <div class="table-scroll">
+          <table class="w-full text-xs sm:text-sm text-left border-collapse">
+            <thead>
+              <tr class="bg-[#0b2545] text-white">
+                <th class="p-2.5">ID</th>
+                <th class="p-2.5">Bidang</th>
+                <th class="p-2.5">Kategori</th>
+                <th class="p-2.5">Subkategori</th>
+                <th class="p-2.5 text-center">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="adminKategoriTbody" class="divide-y divide-slate-200"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Tab Admin: Users -->
+      <div id="admin-tab-users" class="hidden bg-white rounded-2xl shadow-sm p-4 border border-slate-200 space-y-3">
+        <div class="flex items-center justify-between">
+          <h3 class="font-bold text-slate-800">Kelola Pengguna &amp; Petugas</h3>
+          <button id="btnAddUser" class="text-xs px-3 py-2 rounded-lg bg-[#0f4c25] text-white font-bold">
+            <i class="fa-solid fa-user-plus mr-1"></i> Tambah Petugas
+          </button>
+        </div>
+        <div class="table-scroll">
+          <table class="w-full text-xs sm:text-sm text-left border-collapse">
+            <thead>
+              <tr class="bg-[#0b2545] text-white">
+                <th class="p-2.5">ID</th>
+                <th class="p-2.5">Nama / Email</th>
+                <th class="p-2.5">No. HP</th>
+                <th class="p-2.5">Role</th>
+                <th class="p-2.5 text-center">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="adminUsersTbody" class="divide-y divide-slate-200"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Tab Admin: Kontak & Medsos -->
+      <div id="admin-tab-kontak" class="hidden bg-white rounded-2xl shadow-sm p-4 border border-slate-200 space-y-3">
+        <div class="flex items-center justify-between">
+          <h3 class="font-bold text-slate-800">Kelola Kontak Pejabat, Petugas &amp; Facebook</h3>
+          <button id="btnAddContact" class="text-xs px-3 py-2 rounded-lg bg-[#0f4c25] text-white font-bold">
+            <i class="fa-solid fa-plus mr-1"></i> Tambah Kontak
+          </button>
+        </div>
+        <div class="table-scroll">
+          <table class="w-full text-xs sm:text-sm text-left border-collapse">
+            <thead>
+              <tr class="bg-[#0b2545] text-white">
+                <th class="p-2.5">Tipe</th>
+                <th class="p-2.5">Nama &amp; Keterangan</th>
+                <th class="p-2.5">Bidang / Username</th>
+                <th class="p-2.5">No. HP / URL</th>
+                <th class="p-2.5 text-center">Urut</th>
+                <th class="p-2.5 text-center">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="adminKontakTbody" class="divide-y divide-slate-200"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- FOOTER -->
+  <footer class="hidden md:block bg-[#0b2545] text-slate-200 text-xs py-4 border-t-2 border-[#d4af37]">
+    <div class="max-w-7xl mx-auto px-4 flex flex-wrap items-center justify-between gap-2">
+      <p>&copy; <span id="footerYear"></span> Satpol PP &amp; Damkar Kabupaten Humbang Hasundutan.</p>
+      <p class="text-amber-300 font-semibold">Developed by Mr. Napit Studio</p>
+    </div>
+  </footer>
+
+  <!-- BOTTOM NAV MOBILE -->
+  <nav class="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 shadow-lg z-50 flex justify-around py-1.5">
+    <button data-nav="beranda" class="mobile-nav-btn active flex flex-col items-center text-[11px] text-slate-500 px-2 py-1">
+      <i class="fa-solid fa-house text-base"></i><span>Beranda</span>
+    </button>
+    <button data-nav="lapor" class="mobile-nav-btn flex flex-col items-center text-[11px] text-slate-500 px-2 py-1">
+      <i class="fa-solid fa-bullhorn text-base"></i><span>Lapor</span>
+    </button>
+    <button data-nav="kontak" class="mobile-nav-btn flex flex-col items-center text-[11px] text-slate-500 px-2 py-1">
+      <i class="fa-solid fa-address-book text-base"></i><span>Kontak</span>
+    </button>
+    <button id="btnNavAdminMobile" data-nav="admin" class="mobile-nav-btn hidden flex flex-col items-center text-[11px] text-slate-500 px-2 py-1">
+      <i class="fa-solid fa-user-shield text-base"></i><span>Admin</span>
+    </button>
+    <button id="btnNavAkunMobile" data-nav="akun" class="mobile-nav-btn flex flex-col items-center text-[11px] text-slate-500 px-2 py-1">
+      <i class="fa-solid fa-circle-user text-base"></i><span>Masuk</span>
+    </button>
+  </nav>
+
+  <!-- MODAL: DETAIL LAPORAN -->
+  <div id="modalDetail" class="fixed inset-0 bg-slate-900/60 z-[9000] hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-xl w-full max-h-[90vh] overflow-y-auto">
+      <div class="bg-[#0b2545] text-white px-5 py-3.5 flex items-center justify-between sticky top-0">
+        <h3 class="font-bold text-sm sm:text-base">Detail Laporan</h3>
+        <button data-close="modalDetail" class="text-white/80 hover:text-white text-lg"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div id="modalDetailBody" class="p-5 space-y-3 text-sm"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: UPDATE STATUS LAPORAN -->
+  <div id="modalUpdateStatus" class="fixed inset-0 bg-slate-900/60 z-[9000] hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full max-h-[90vh] overflow-y-auto">
+      <div class="bg-[#0f4c25] text-white px-5 py-3.5 flex items-center justify-between">
+        <h3 class="font-bold text-sm sm:text-base">Tindak Lanjut Laporan</h3>
+        <button data-close="modalUpdateStatus" class="text-white/80 hover:text-white text-lg"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <form id="formUpdateStatus" class="p-5 space-y-3">
+        <input type="hidden" id="updReportId" />
+        <p class="text-xs text-slate-500">ID Tiket: <strong id="updReportIdLabel" class="text-slate-800"></strong></p>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Status Terbaru</label>
+          <select id="updStatus" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white">
+            <option value="Masuk">Masuk</option>
+            <option value="Proses">Proses</option>
+            <option value="Selesai">Selesai</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Petugas Penangan</label>
+          <input id="updPetugas" type="text" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Catatan Penanganan *</label>
+          <textarea id="updCatatan" rows="3" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"></textarea>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Foto Bukti Penanganan (Opsional)</label>
+          <input id="updFoto" type="file" accept="image/*" class="w-full text-xs" />
+        </div>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-[#0f4c25] hover:bg-emerald-800 text-white font-bold text-sm">
+          Simpan Status &amp; Buat Pesan WhatsApp
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: KATEGORI -->
+  <div id="modalKategori" class="fixed inset-0 bg-slate-900/60 z-[9000] hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full">
+      <div class="bg-[#0b2545] text-white px-5 py-3.5 flex items-center justify-between">
+        <h3 id="modalKategoriTitle" class="font-bold text-sm">Tambah Kategori</h3>
+        <button data-close="modalKategori" class="text-white/80 hover:text-white text-lg"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <form id="formKategori" class="p-5 space-y-3">
+        <input type="hidden" id="katId" />
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Bidang</label>
+          <select id="katBidang" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white">
+            <option value="Trantibumlinmas">Trantibumlinmas</option>
+            <option value="Penegakan_PHD">Penegakan_PHD</option>
+            <option value="Gulkarmat">Gulkarmat</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Kategori</label>
+          <input id="katNama" type="text" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Subkategori</label>
+          <input id="katSub" type="text" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-[#0f4c25] text-white font-bold text-sm">Simpan Kategori</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: USER / PETUGAS -->
+  <div id="modalUser" class="fixed inset-0 bg-slate-900/60 z-[9000] hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full">
+      <div class="bg-[#0b2545] text-white px-5 py-3.5 flex items-center justify-between">
+        <h3 id="modalUserTitle" class="font-bold text-sm">Tambah Petugas</h3>
+        <button data-close="modalUser" class="text-white/80 hover:text-white text-lg"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <form id="formUser" class="p-5 space-y-3">
+        <input type="hidden" id="usrId" />
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Nama</label>
+          <input id="usrNama" type="text" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+        <div id="usrEmailWrap">
+          <label class="block text-xs font-bold text-slate-700 mb-1">Email</label>
+          <input id="usrEmail" type="email" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">No. HP</label>
+          <input id="usrNoHp" type="tel" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+        <div id="usrNikWrap">
+          <label class="block text-xs font-bold text-slate-700 mb-1">NIK</label>
+          <input id="usrNik" type="text" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Role</label>
+          <select id="usrRole" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white">
+            <option value="Super_Admin">Super_Admin</option>
+            <option value="Trantibumlinmas">Trantibumlinmas</option>
+            <option value="Penegakan_PHD">Penegakan_PHD</option>
+            <option value="Gulkarmat">Gulkarmat</option>
+            <option value="Masyarakat">Masyarakat</option>
+          </select>
+        </div>
+        <div>
+          <label id="usrPassLabel" class="block text-xs font-bold text-slate-700 mb-1">Password</label>
+          <input id="usrPassword" type="password" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-[#0f4c25] text-white font-bold text-sm">Simpan Akun</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: KONTAK & MEDSOS -->
+  <div id="modalKontak" class="fixed inset-0 bg-slate-900/60 z-[9000] hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full">
+      <div class="bg-[#0b2545] text-white px-5 py-3.5 flex items-center justify-between">
+        <h3 id="modalKontakTitle" class="font-bold text-sm">Tambah Kontak</h3>
+        <button data-close="modalKontak" class="text-white/80 hover:text-white text-lg"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <form id="formKontak" class="p-5 space-y-3">
+        <input type="hidden" id="ktkId" />
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Tipe</label>
+          <select id="ktkTipe" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white">
+            <option value="Pejabat">Pejabat</option>
+            <option value="Petugas">Petugas</option>
+            <option value="Facebook">Facebook</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Nama *</label>
+          <input id="ktkNama" type="text" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Jabatan / Keterangan</label>
+          <input id="ktkJabatan" type="text" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+        <div>
+          <label id="ktkBidangLabel" class="block text-xs font-bold text-slate-700 mb-1">Bidang / Username</label>
+          <input id="ktkBidang" type="text" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+        <div>
+          <label id="ktkValLabel" class="block text-xs font-bold text-slate-700 mb-1">No. HP / WhatsApp *</label>
+          <input id="ktkVal" type="text" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+        <div id="ktkEmergencyWrap" class="hidden">
+          <label class="flex items-center gap-2 text-xs font-bold text-red-700">
+            <input id="ktkEmergency" type="checkbox" class="accent-red-600" /> Tandai sebagai Kontak Darurat
+          </label>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Urutan Tampil</label>
+          <input id="ktkUrutan" type="number" min="1" value="1" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-[#0f4c25] text-white font-bold text-sm">Simpan Kontak</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- SCRIPTS -->
+  <script src="./js/config.js"></script>
+  <script src="./js/api.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>
