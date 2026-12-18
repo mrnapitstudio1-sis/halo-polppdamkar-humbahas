@@ -1,4 +1,4 @@
-const CACHE_NAME = 'halo-polpp-humbahas-v9';
+const CACHE_NAME = 'halo-polpp-humbahas-v10';
 const STATIC_ASSETS = [
   './',
   './index.html',
