@@ -1,0 +1,10 @@
+{
+  "name": "Halo Pol PP Damkar Humbahas",
+  "short_name": "Halo Pol PP",
+  "description": "Layanan pengaduan masyarakat, penegakan Perda, ketertiban umum, dan darurat kebakaran Kabupaten Humbang Hasundutan.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0b2545",
+  "theme_color": "#0f4c25",
+  "lang": "id"
+}
