@@ -1,8 +1,9 @@
-const CACHE_NAME = 'halo-polpp-humbahas-v7';
+const CACHE_NAME = 'halo-polpp-humbahas-v8';
 const STATIC_ASSETS = [
   './',
   './index.html',
   './css/style.css',
+  './js/config.js',
   './js/api.js',
   './js/app.js',
   './manifest.json'
@@ -19,7 +20,9 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(
+        keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))
+      ))
       .then(() => self.clients.claim())
   );
 });
@@ -45,6 +48,11 @@ self.addEventListener('fetch', (event) => {
         }
         return res;
       })
-      .catch(() => caches.match(event.request, { ignoreSearch: true }))
+      .catch(async () => {
+        const cached = await caches.match(event.request, { ignoreSearch: true });
+        if (cached) return cached;
+        if (event.request.mode === 'navigate') return caches.match('./index.html');
+        return Response.error();
+      })
   );
 });
