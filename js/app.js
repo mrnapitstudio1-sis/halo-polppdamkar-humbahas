@@ -110,50 +110,13 @@
     return role !== '' && role !== 'masyarakat' && role !== 'publik' && role !== 'public';
   }
 
-  function toggleLatestReportsVisibility() {
-    const allowed = canViewLatestReports(state.user);
-    const titleEl = document.getElementById('lblDaftarLaporanTitle');
-    const listEl = document.getElementById('dashboardReportList');
-    const viewBeranda = document.getElementById('view-beranda');
-    const statTotal = document.getElementById('statTotal');
-    const chartEl = document.getElementById('chartBidang');
-    const mapEl = document.getElementById('mapDashboard');
-
-    let wrapper = null;
-    if (titleEl && listEl) {
-      let node = titleEl.parentElement;
-      while (node && node !== viewBeranda && node !== document.body) {
-        if (node.contains(listEl)) {
-          // Pastikan tidak ikut menyembunyikan statistik, grafik, atau peta
-          if (
-            (statTotal && node.contains(statTotal)) ||
-            (chartEl && node.contains(chartEl)) ||
-            (mapEl && node.contains(mapEl))
-          ) {
-            break;
-          }
-          wrapper = node;
-          break;
-        }
-        node = node.parentElement;
-      }
-    }
-
-    if (wrapper) {
-      wrapper.classList.toggle('hidden', !allowed);
-    } else {
-      if (titleEl) titleEl.classList.toggle('hidden', !allowed);
-      if (listEl) listEl.classList.toggle('hidden', !allowed);
-      ['filterBidang', 'filterStatus', 'filterSearch'].forEach((id) => {
-        const el = document.getElementById(id);
-        if (el) el.classList.toggle('hidden', !allowed);
-      });
-    }
-
-    if (!allowed && listEl) {
-      listEl.innerHTML = '';
-    }
-  }
+function toggleLatestReportsVisibility() {
+  const allowed = canViewLatestReports(state.user);
+  const section = document.getElementById('sectionDaftarLaporan');
+  const listEl = document.getElementById('dashboardReportList');
+  if (section) section.classList.toggle('hidden', !allowed);
+  if (!allowed && listEl) listEl.innerHTML = '';
+}
 
   // Kompres gambar sebelum dikirim ke Google Apps Script
   function compressImage(file, maxWidth = 1024, quality = 0.68) {
