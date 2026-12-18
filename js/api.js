@@ -1,7 +1,7 @@
 (function () {
   function getApiUrl() {
     const url = (window.APP_CONFIG && window.APP_CONFIG.API_URL) ? window.APP_CONFIG.API_URL.trim() : '';
-    if (!url || url.includes('https://script.google.com/macros/s/AKfycbyQnKZ0YYWa_cLH5VmiIkrF7fRRw7flojA-Ltr5unYi_zisGjZgJw6iP0v4dAD65rrS/exec') || !url.endsWith('/exec')) {
+    if (!url || !url.startsWith('https://script.google.com/macros/s/') || !url.endsWith('/exec')) {
       throw new Error('URL API Google Apps Script di js/config.js belum diisi dengan URL /exec yang valid.');
     }
     return url;
