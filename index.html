@@ -13,11 +13,11 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
   <!-- Leaflet Map -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <!-- Chart.js -->
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
   <!-- SweetAlert2 -->
-  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
   <link rel="stylesheet" href="./css/style.css" />
 </head>
@@ -158,8 +158,8 @@
         </div>
       </div>
 
-      <!-- Daftar Laporan -->
-      <div class="bg-white rounded-2xl shadow-sm p-4 border border-slate-200 space-y-4">
+      <!-- Daftar Laporan (default tersembunyi; tampil hanya untuk user login selain Masyarakat) -->
+      <div id="sectionDaftarLaporan" class="hidden bg-white rounded-2xl shadow-sm p-4 border border-slate-200 space-y-4">
         <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <h3 id="lblDaftarLaporanTitle" class="font-bold text-slate-800 text-base">
             <i class="fa-solid fa-list-check text-[#0f4c25] mr-1.5"></i> Daftar Laporan Terbaru
@@ -331,7 +331,7 @@
             <i class="fa-solid fa-right-to-bracket mr-1"></i> Masuk
           </button>
           <p class="text-[11px] text-slate-500 text-center">
-            Masyarakat dapat melapor tanpa login, atau daftar untuk memantau riwayat laporan sendiri.
+            Masyarakat dapat melapor tanpa login. Daftar laporan terbaru hanya ditampilkan untuk akun petugas/admin.
           </p>
         </form>
 
@@ -684,9 +684,9 @@
     </div>
   </div>
 
-<!-- SCRIPTS -->
-<script src="./js/config.js?v=20261218"></script>
-<script src="./js/api.js?v=20261218"></script>
-<script src="./js/app.js?v=20261218"></script>
+  <!-- SCRIPTS -->
+  <script src="./js/config.js?v=20261218"></script>
+  <script src="./js/api.js?v=20261218"></script>
+  <script src="./js/app.js?v=20261218-2"></script>
 </body>
 </html>
