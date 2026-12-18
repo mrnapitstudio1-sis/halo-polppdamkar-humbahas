@@ -36,7 +36,9 @@
   }
 
   window.API = {
-    getBootstrapPublic: (userRole, userId) => callApi('getBootstrapPublic', { userRole, userId }),
+    getBootstrapPublic: (userRole, userId, visitMeta = {}) =>
+      callApi('getBootstrapPublic', { userRole, userId, visitMeta }),
+    getVisitStats: () => callApi('getVisitStats'),
     getCategoryData: () => callApi('getCategoryData'),
     registerUser: (data) => callApi('registerUser', data),
     loginUser: (email, password) => callApi('loginUser', { email, password }),
